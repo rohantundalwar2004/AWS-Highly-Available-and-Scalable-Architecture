@@ -17,9 +17,9 @@
 
 This project demonstrates the design and configuration of a production-style AWS infrastructure focused on **high availability, scalability, network segmentation, and secure access**.
 
-The architecture uses a custom Amazon VPC distributed across two Availability Zones, with public and private subnets, Internet Gateway, NAT Gateways, EC2 instances, an Application Load Balancer, and an Auto Scaling Group.
+The architecture uses a custom Amazon VPC distributed across two Availability Zones, with public and private subnets, an Internet Gateway, two NAT Gateways, EC2 instances, an Application Load Balancer, and an Auto Scaling Group.
 
-Application servers are deployed in private subnets, while public-facing infrastructure handles incoming connectivity and administrative access.
+Application servers are deployed in private subnets, while public-facing infrastructure provides internet connectivity and administrative access.
 
 **AWS Region:** Asia Pacific (Mumbai) — `ap-south-1`
 
@@ -36,7 +36,7 @@ A production environment needs an architecture that supports:
 - Controlled outbound internet connectivity.
 - Distribution of incoming application traffic.
 - Compute capacity across multiple Availability Zones.
-- A scalable infrastructure that can adapt to application demand.
+- Scalable infrastructure that can adapt to application demand.
 
 This project addresses these requirements through AWS networking, compute, load balancing, and scaling services.
 
@@ -50,51 +50,70 @@ The infrastructure follows a multi-tier network design with separate public and 
 
 ```mermaid
 flowchart TB
-    Internet((Internet))
-    IGW[Internet Gateway]
-    ALB[Application Load Balancer]
-    Jump[Jump Server]
+    INTERNET(("Internet"))
+    IGW["Internet Gateway"]
 
-    subgraph VPC["AWS VPC - ap-south-1"]
-        subgraph AZ1["Availability Zone 1a"]
-            PUB1[Public Subnet]
-            NAT1[NAT Gateway 1a]
-            APP1[Private EC2 Instance 1]
-            RT1[Private Route Table 1a]
+    INTERNET --> IGW
+
+    subgraph VPC["AWS VPC — AWS-Architecture | ap-south-1"]
+        direction TB
+
+        ALB["Internet-facing Application Load Balancer"]
+        TG["Application Load Balancer Target Group"]
+
+        JUMP["Jump Server"]
+
+        subgraph AZ1["Availability Zone 1a — ap-south-1a"]
+            direction TB
+
+            subgraph PUB1["Public Subnet 1a"]
+                NAT1["NAT Gateway 1a"]
+            end
+
+            subgraph PRIV1["Private Subnet 1a"]
+                RT1["Private Route Table 1a"]
+                EC2A["Private EC2 Instance 1"]
+            end
         end
 
-        subgraph AZ2["Availability Zone 1b"]
-            PUB2[Public Subnet]
-            NAT2[NAT Gateway 1b]
-            APP2[Private EC2 Instance 2]
-            RT2[Private Route Table 1b]
+        subgraph AZ2["Availability Zone 1b — ap-south-1b"]
+            direction TB
+
+            subgraph PUB2["Public Subnet 1b"]
+                NAT2["NAT Gateway 1b"]
+            end
+
+            subgraph PRIV2["Private Subnet 1b"]
+                RT2["Private Route Table 1b"]
+                EC2B["Private EC2 Instance 2"]
+            end
         end
 
-        TG[Application Load Balancer Target Group]
-        LT[Launch Template]
-        ASG[Auto Scaling Group]
+        LT["EC2 Launch Template"]
+        ASG["Auto Scaling Group"]
+
+        ALB --> TG
+        TG --> EC2A
+        TG --> EC2B
+
+        JUMP -. "Administrative SSH" .-> EC2A
+        JUMP -. "Administrative SSH" .-> EC2B
+
+        RT1 --> NAT1
+        RT2 --> NAT2
+
+        LT --> ASG
+        ASG -. "Manages EC2 capacity" .-> EC2A
+        ASG -. "Manages EC2 capacity" .-> EC2B
     end
 
-    Internet --> IGW
     IGW --> ALB
-    IGW --> Jump
-    ALB --> TG
-    TG --> APP1
-    TG --> APP2
-    Jump -. Administrative SSH .-> APP1
-    Jump -. Administrative SSH .-> APP2
-    APP1 --> RT1
-    APP2 --> RT2
-    RT1 --> NAT1
-    RT2 --> NAT2
+    IGW --> JUMP
     NAT1 --> IGW
     NAT2 --> IGW
-    LT --> ASG
-    ASG -. Manages .-> APP1
-    ASG -. Manages .-> APP2
 ```
 
-*Logical representation of the implemented architecture. The diagram illustrates the intended traffic and management relationships, not a verified end-to-end ALB test.*
+*Logical representation of the project architecture. The Internet Gateway is attached to the VPC and is displayed above the VPC for clarity. The diagram represents the intended traffic and management relationships, not a verified end-to-end ALB or failover test.*
 
 ### 🧩 Architecture Components
 
@@ -116,12 +135,13 @@ flowchart TB
 A dedicated Virtual Private Cloud provides an isolated networking environment for the application infrastructure.
 
 **Key components:**
-- Custom VPC.
+- Custom VPC named `AWS-Architecture`.
+- AWS Region: `ap-south-1`.
 - Two Availability Zones.
 - Public and private subnet separation.
 - Dedicated route tables.
 - Internet Gateway.
-- NAT Gateways.
+- Two NAT Gateways.
 
 ![VPC Details](./screenshots/VPC%20details.png)
 
@@ -137,8 +157,9 @@ The infrastructure separates public-facing resources from private application se
 
 **Public Subnets**
 - Internet-facing infrastructure.
-- Internet Gateway connectivity.
-- Jump Server and load-balancing components.
+- Internet Gateway connectivity through route tables.
+- Public-facing load-balancing and administrative access components.
+- NAT Gateway placement.
 
 ![Public Subnet](./screenshots/Public%20Subnet.png)
 
@@ -151,7 +172,7 @@ The infrastructure separates public-facing resources from private application se
 
 ### Internet Gateway
 
-The Internet Gateway provides internet connectivity to resources in public subnets through their associated route tables.
+The Internet Gateway is attached to the VPC and enables internet connectivity for resources in public subnets through their associated route tables.
 
 ![Internet Gateway](./screenshots/Internet%20Gateway.png)
 
@@ -205,7 +226,7 @@ They provide resource-level network access control and help restrict unnecessary
 
 ### Jump Server
 
-A Jump Server provides an administrative access point for securely reaching EC2 instances deployed in private subnets.
+A Jump Server provides an administrative access point for reaching EC2 instances deployed in private subnets.
 
 Instead of exposing private application servers directly to the internet, administrative SSH access is routed through the Jump Server.
 
@@ -257,7 +278,7 @@ It provides a reusable configuration for launching application instances.
 
 ### Auto Scaling Group
 
-The Auto Scaling Group manages the EC2 application capacity according to its configured capacity settings.
+The Auto Scaling Group manages EC2 application capacity according to its configured capacity settings.
 
 It is designed to support application capacity management across the configured Availability Zones.
 
