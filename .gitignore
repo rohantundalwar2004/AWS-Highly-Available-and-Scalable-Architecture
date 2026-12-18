@@ -1,0 +1,9 @@
+
+*.pem
+*.key
+.env
+.env.*
+.aws/
+.DS_Store
+__pycache__/
+
